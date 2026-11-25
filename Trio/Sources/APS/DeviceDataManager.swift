@@ -12,6 +12,7 @@ import OmnipodKit
 import ShareClient
 import SwiftDate
 import Swinject
+import TandemKit
 import UserNotifications
 
 protocol DeviceDataManager {
@@ -22,7 +23,6 @@ protocol DeviceDataManager {
     var recommendsLoop: PassthroughSubject<Void, Never> { get }
     var bolusTrigger: CurrentValueSubject<BolusStatus, Never> { get }
     var manualTempBasal: PassthroughSubject<Bool, Never> { get }
-    var scheduledBasal: PassthroughSubject<Bool?, Never> { get }
     var suspended: PassthroughSubject<Bool, Never> { get }
     var errorSubject: PassthroughSubject<Error, Never> { get }
     var pumpName: CurrentValueSubject<String, Never> { get }
@@ -65,7 +65,6 @@ final class BaseDeviceDataManager: DeviceDataManager, Injectable {
     let errorSubject = PassthroughSubject<Error, Never>()
     let pumpNewStatus = PassthroughSubject<Void, Never>()
     let manualTempBasal = PassthroughSubject<Bool, Never>()
-    let scheduledBasal = PassthroughSubject<Bool?, Never>()
     let suspended = PassthroughSubject<Bool, Never>()
 
     @SyncAccess private var pumpUpdateCancellable: AnyCancellable?
@@ -489,20 +488,15 @@ extension BaseDeviceDataManager: PumpManagerDelegate {
 
         switch status.basalDeliveryState {
         case let .active(at):
-            if at == .distantPast {
-                scheduledBasal.send(nil) // pump is not currently available
-            } else {
+            if at != .distantPast {
                 suspended.send(false)
-                scheduledBasal.send(true)
             }
         case .suspended:
             suspended.send(true)
-            scheduledBasal.send(false)
         case .pumpInoperable:
-            scheduledBasal.send(nil) // pump is not currently available
+            break // pump is not currently available; leave `suspended` as is
         default:
             suspended.send(false)
-            scheduledBasal.send(false)
         }
 
         if status.insulinType != oldStatus.insulinType {
@@ -726,6 +720,8 @@ extension PumpManager {
             return dana.state.pumpTime == nil ? nil : Decimal(dana.state.reservoirLevel)
         case let minimed as MinimedPumpManager:
             return minimed.state.lastReservoirReading.map { Decimal($0.units) }
+        case let tandem as TandemPumpManager:
+            return tandem.reservoirLevel.map { Decimal($0.unitVolume) }
         case let mock as MockPumpManager:
             return Decimal(mock.state.reservoirUnitsRemaining)
         default:

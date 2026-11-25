@@ -270,8 +270,9 @@ final class BaseGarminManager: NSObject, GarminManager, Injectable {
         // notifies this observer rather than firing settingsDidChange.
         broadcaster.register(BGTargetsObserver.self, observer: self)
 
+        // Upload flags change nothing the watchface shows.
         coreDataPublisher =
-            CoreDataStack.shared.entityChangePublisher
+            CoreDataStack.shared.contentChangePublisher
                 .receive(on: queue)
                 .share()
                 .eraseToAnyPublisher()
@@ -1220,7 +1221,10 @@ extension BaseGarminManager: IQUIOverrideDelegate, IQDeviceEventDelegate, IQAppM
                     }
                 }
             } catch {
-                warning(.watch, "Garmin presets for \(trigger) push could not be loaded (\(WatchCommandErrorCategory.name(for: error)))")
+                warning(
+                    .watch,
+                    "Garmin presets for \(trigger) push could not be loaded (\(WatchCommandErrorCategory.name(for: error)))"
+                )
             }
         }
     }
